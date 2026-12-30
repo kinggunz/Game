@@ -9,6 +9,7 @@ import java.util.Collections;
 import static com.zaygan.app.Ui.*;
 
 public class OverlayService extends Service {
+    static OverlayService live;
     private WindowManager wm;
     private View handle, panel, cross;
     private TextView fps;
@@ -19,7 +20,7 @@ public class OverlayService extends Service {
             if (start == 0) start = now;
             frames++;
             if (now - start >= 1_000_000_000L) {
-                fps.setText("FPS " + Math.round(frames * 1e9 / (now - start)));
+                fps.setText("" + Math.round(frames * 1e9 / (now - start)));
                 frames = 0; start = now;
             }
             Choreographer.getInstance().postFrameCallback(this);
@@ -30,6 +31,7 @@ public class OverlayService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        live = this;
         NotificationManager n = getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel("z", "ZAYGAN", NotificationManager.IMPORTANCE_LOW));
         startForeground(1, new Notification.Builder(this, "z").setSmallIcon(R.drawable.logo).setContentTitle("ZAYGAN aktif").build());
@@ -65,14 +67,23 @@ public class OverlayService extends Service {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(this, 16), dp(this, 12), dp(this, 16), dp(this, 24));
         l.setBackgroundColor(0xE60A2A6B);
-        l.addView(button(this, "Crosshair", this::toggleCross), gap(this));
-        l.addView(button(this, "Mode Senyap", this::toggleSilent), gap(this));
-        l.addView(button(this, "FPS", this::toggleFps), gap(this));
-        l.addView(button(this, "Pengaturan", () -> {
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout editor = Editor.build(this, this::refresh);
+        editor.setVisibility(View.GONE);
+        tool(row, "cross", () -> {
+            if (cross == null) { toggleCross(); editor.setVisibility(View.VISIBLE); }
+            else if (editor.getVisibility() == View.GONE) editor.setVisibility(View.VISIBLE);
+            else { toggleCross(); editor.setVisibility(View.GONE); }
+        });
+        tool(row, "moon", this::toggleSilent);
+        tool(row, "fps", this::toggleFps);
+        tool(row, "gear", () -> {
             closePanel();
             startActivity(new Intent(this, MainActivity.class).putExtra("tab", 1).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        }), gap(this));
-        l.addView(button(this, "Tutup", this::closePanel), gap(this));
+        });
+        tool(row, "close", this::closePanel);
+        l.addView(row);
+        l.addView(editor);
         ScrollView s = new ScrollView(this);
         s.addView(l);
         panel = s;
@@ -82,18 +93,34 @@ public class OverlayService extends Service {
     }
     private void closePanel() { if (panel != null) { wm.removeView(panel); panel = null; } }
 
+    private void tool(LinearLayout row, String name, Runnable r) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(this, 54), 1);
+        p.setMargins(dp(this, 3), 0, dp(this, 3), 0);
+        row.addView(icon(this, new Icon(name), name, r), p);
+    }
+
+    private WindowManager.LayoutParams crossParams() {
+        SharedPreferences s = getSharedPreferences("zaygan", 0);
+        WindowManager.LayoutParams p = params(dp(this, 36), dp(this, 36), Gravity.CENTER, false);
+        p.x = dp(this, s.getInt("x", 0)); p.y = dp(this, s.getInt("y", 0));
+        return p;
+    }
+
+    void refresh() {
+        if (cross != null) { wm.updateViewLayout(cross, crossParams()); cross.invalidate(); }
+    }
+
     private void toggleCross() {
         if (cross != null) { wm.removeView(cross); cross = null; return; }
         cross = new View(this) {
             @Override protected void onDraw(Canvas c) {
+                SharedPreferences s = getSharedPreferences("zaygan", 0);
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                p.setColor(Color.GREEN); p.setStrokeWidth(dp(getContext(), 2));
-                float m = getWidth() / 2f, g = m / 4;
-                c.drawLine(0, m, m - g, m, p); c.drawLine(m + g, m, m * 2, m, p);
-                c.drawLine(m, 0, m, m - g, p); c.drawLine(m, m + g, m, m * 2, p);
+                p.setColor(Icon.COLORS[s.getInt("color", 0)]); p.setStrokeWidth(dp(getContext(), 2));
+                Icon.cross(c, p, s.getInt("shape", 0), getWidth() / 2f, getWidth() / 2f - dp(getContext(), 1));
             }
         };
-        wm.addView(cross, params(dp(this, 32), dp(this, 32), Gravity.CENTER, false));
+        wm.addView(cross, crossParams());
     }
 
     private void toggleSilent() {
@@ -107,8 +134,11 @@ public class OverlayService extends Service {
 
     private void toggleFps() {
         if (fps != null) { wm.removeView(fps); fps = null; Choreographer.getInstance().removeFrameCallback(tick); return; }
-        fps = text(this, "FPS --", 14);
-        fps.setTextColor(Color.GREEN);
+        fps = text(this, "--", 16);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Color.BLACK); bg.setCornerRadius(dp(this, 8));
+        fps.setBackground(bg);
+        fps.setPadding(dp(this, 10), dp(this, 4), dp(this, 10), dp(this, 4));
         frames = 0; start = 0;
         wm.addView(fps, params(-2, -2, Gravity.BOTTOM | Gravity.START, false));
         Choreographer.getInstance().postFrameCallback(tick);
@@ -120,6 +150,7 @@ public class OverlayService extends Service {
         if (fps != null) { wm.removeView(fps); fps = null; }
         if (handle != null) wm.removeView(handle);
         Choreographer.getInstance().removeFrameCallback(tick);
+        live = null;
         super.onDestroy();
     }
 }

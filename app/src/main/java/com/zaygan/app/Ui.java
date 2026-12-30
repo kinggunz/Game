@@ -25,6 +25,20 @@ class Ui {
         t.setOnClickListener(v -> r.run());
         return t;
     }
+    static ImageView icon(Context c, android.graphics.drawable.Drawable d, String label, Runnable r) {
+        ImageView v = new ImageView(c);
+        v.setImageDrawable(d);
+        v.setContentDescription(label);
+        v.setBackground(glass(c));
+        v.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+        v.setOnTouchListener((x, e) -> {
+            float k = e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE ? .88f : 1f;
+            x.animate().scaleX(k).scaleY(k).setDuration(150).start();
+            return false;
+        });
+        v.setOnClickListener(x -> r.run());
+        return v;
+    }
     static LinearLayout.LayoutParams gap(Context c) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, dp(c, 6), 0, dp(c, 6));

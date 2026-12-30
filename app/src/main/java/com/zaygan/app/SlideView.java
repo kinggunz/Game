@@ -11,8 +11,8 @@ class SlideView extends View {
     @Override protected void onDraw(Canvas c) {
         float h = getHeight(), w = getWidth(), r = h / 2;
         p.setColor(0x55FFFFFF); c.drawRoundRect(0, 0, w, h, r, r, p);
-        p.setColor(Color.WHITE); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(h * .3f);
-        c.drawText("KONFIRMASI  >>>", w / 2, h * .6f, p);
+        p.setColor(Color.WHITE); p.setStrokeWidth(h * .06f);
+        for (int i = -1; i <= 1; i++) { float a = w / 2 + i * h * .4f, k = h * .15f; c.drawLine(a - k, r - k, a, r, p); c.drawLine(a, r, a - k, r + k, p); }
         p.setColor(0xFF1E90FF); c.drawCircle(r + x, r, r - 6, p);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {

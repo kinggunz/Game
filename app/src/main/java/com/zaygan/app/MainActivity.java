@@ -54,33 +54,40 @@ public class MainActivity extends Activity {
         s.addView(page);
         all.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout nav = new LinearLayout(this);
-        String[] names = {"Booster", "Pengaturan", "Dev"};
+        String[] names = {"boost", "gear", "dev"};
         for (int i = 0; i < 3; i++) {
             final int n = i;
-            TextView t = button(this, names[i], () -> { tab = n; show(); });
-            t.setAlpha(tab == i ? 1f : .6f);
-            nav.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            ImageView t = icon(this, new Icon(names[i]), names[i], () -> { tab = n; show(); });
+            t.setAlpha(tab == i ? 1f : .5f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(this, 60), 1);
+            lp.setMargins(dp(this, 6), 0, dp(this, 6), 0);
+            nav.addView(t, lp);
         }
         all.addView(nav);
         root.addView(all);
+        all.setAlpha(0f); all.animate().alpha(1f).setDuration(350);
         if (tab == 0) booster(); else if (tab == 1) settings(); else page.addView(button(this, "ZAYGAN v1.0\nDeveloper: Gunawan", () -> {}), gap(this));
     }
 
     private void booster() {
         PackageManager pm = getPackageManager();
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(4);
+        int size = (getResources().getDisplayMetrics().widthPixels - dp(this, 32)) / 4 - dp(this, 8);
+        java.util.List<View> items = new ArrayList<>();
         for (String pkg : chosen()) {
             try {
-                ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
-                TextView t = button(this, pm.getApplicationLabel(a).toString(), () -> confirm(pkg));
-                android.graphics.drawable.Drawable d = pm.getApplicationIcon(a);
-                d.setBounds(0, 0, dp(this, 48), dp(this, 48));
-                t.setCompoundDrawables(d, null, null, null);
-                t.setCompoundDrawablePadding(dp(this, 12));
-                t.setGravity(Gravity.CENTER_VERTICAL);
-                page.addView(t, gap(this));
+                items.add(icon(this, pm.getApplicationIcon(pkg), pkg, () -> confirm(pkg)));
             } catch (PackageManager.NameNotFoundException ignored) {}
         }
-        page.addView(button(this, "+ Pilih APK", this::pick), gap(this));
+        items.add(icon(this, new Icon("plus"), "Pilih APK", this::pick));
+        for (View v : items) {
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = size; lp.height = size;
+            lp.setMargins(dp(this, 4), dp(this, 4), dp(this, 4), dp(this, 4));
+            grid.addView(v, lp);
+        }
+        page.addView(grid);
         if (chosen().isEmpty()) pick();
     }
 
@@ -101,7 +108,7 @@ public class MainActivity extends Activity {
                 String p = list.get(i).activityInfo.packageName;
                 if (c) set.add(p); else set.remove(p);
             })
-            .setPositiveButton("Simpan", (d, w) -> { prefs.edit().putStringSet("apps", set).apply(); show(); })
+            .setPositiveButton("\u2713", (d, w) -> { prefs.edit().putStringSet("apps", set).apply(); show(); })
             .show();
     }
 
@@ -110,7 +117,7 @@ public class MainActivity extends Activity {
         FrameLayout f = new FrameLayout(this);
         f.setBackgroundColor(0x99000000);
         f.setOnClickListener(v -> d.dismiss());
-        SlideView s = new SlideView(this, () -> { d.dismiss(); launch(pkg); });
+        SlideView s = new SlideView(this, () -> { d.dismiss(); snake(pkg); });
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, dp(this, 68), Gravity.BOTTOM);
         p.setMargins(dp(this, 24), 0, dp(this, 24), dp(this, 48));
         f.addView(s, p);
@@ -120,8 +127,15 @@ public class MainActivity extends Activity {
         s.animate().translationY(0).setDuration(350);
     }
 
-    private void launch(String pkg) {
+    private void snake(String pkg) {
         if (!Settings.canDrawOverlays(this)) { overlayPermission(); return; }
+        Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        d.setCancelable(false);
+        d.setContentView(new Snake(this, () -> { d.dismiss(); launch(pkg); }));
+        d.show();
+    }
+
+    private void launch(String pkg) {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
         if (i == null) return;
         startForegroundService(new Intent(this, OverlayService.class));
@@ -134,8 +148,43 @@ public class MainActivity extends Activity {
     }
 
     private void settings() {
-        page.addView(button(this, "Izin overlay", this::overlayPermission), gap(this));
-        page.addView(button(this, "Izin mode senyap", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))), gap(this));
-        page.addView(button(this, "Matikan panel game", () -> stopService(new Intent(this, OverlayService.class))), gap(this));
+        LinearLayout row = new LinearLayout(this);
+        NotificationManager n = getSystemService(NotificationManager.class);
+        permit(row, "layer", "Izin overlay", Settings.canDrawOverlays(this), this::overlayPermission);
+        permit(row, "moon", "Izin mode senyap", n.isNotificationPolicyAccessGranted(),
+            () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+        permit(row, "bell", "Izin notifikasi", n.areNotificationsEnabled(),
+            () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        permit(row, "power", "Matikan panel", false, () -> stopService(new Intent(this, OverlayService.class)));
+        page.addView(row, gap(this));
+        View preview = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                SharedPreferences s = prefs;
+                android.graphics.Paint p = new android.graphics.Paint(1);
+                p.setColor(Icon.COLORS[s.getInt("color", 0)]); p.setStrokeWidth(dp(getContext(), 2));
+                c.translate(getWidth() / 2f + dp(getContext(), s.getInt("x", 0)), getHeight() / 2f + dp(getContext(), s.getInt("y", 0)));
+                float r = dp(getContext(), 16);
+                c.translate(-r, -r);
+                Icon.cross(c, p, s.getInt("shape", 0), r, r);
+            }
+        };
+        preview.setBackground(glass(this));
+        page.addView(preview, new LinearLayout.LayoutParams(-1, dp(this, 160)));
+        page.addView(Editor.build(this, () -> {
+            preview.invalidate();
+            if (OverlayService.live != null) OverlayService.live.refresh();
+        }));
+    }
+
+    private void permit(LinearLayout row, String ic, String label, boolean ok, Runnable r) {
+        ImageView v = icon(this, new Icon(ic, ok ? 0xFF00FF66 : 0xFFFFFFFF), label, r);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(this, 60), 1);
+        p.setMargins(dp(this, 4), 0, dp(this, 4), 0);
+        row.addView(v, p);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (ready && tab == 1) show();
     }
 }
